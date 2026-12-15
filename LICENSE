@@ -1,0 +1,26 @@
+Copyright (c) 2026 Azizul Abedin Azmi. All rights reserved.
+
+This repository and everything in it (source code, documentation, design,
+graphics and text) is proprietary. It is published so that it can be viewed.
+It is NOT open source, and no license is granted.
+
+Without prior written permission from the copyright holder, you may not:
+
+  1. copy, reproduce, modify, merge, publish, distribute, sublicense or sell
+     any part of it, or create derivative works from it;
+  2. deploy or host it, or any modified version of it;
+  3. use any part of it to train, fine-tune, evaluate or build datasets for
+     machine-learning or artificial-intelligence systems, or feed it to such
+     systems to generate similar code or content;
+  4. collect it with crawlers, scrapers or other automated means, except for
+     ordinary search-engine indexing.
+
+Viewing the repository on GitHub, and the copying and forking that GitHub's
+Terms of Service permit within GitHub itself, do not grant any of the rights
+above.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. IT IS NOT A
+MEDICAL DEVICE.
+
+For permission requests, contact the copyright holder through GitHub:
+https://github.com/azizulabedinazmi

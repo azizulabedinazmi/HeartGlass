@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Sessions · HeartGlass admin</title>
+  <link rel="icon" type="image/svg+xml" href="./heart.svg" />
+  <link rel="stylesheet" href="./pages.css" />
+</head>
+<body>
+  <main class="doc wide">
+    <a class="back" href="./">← HeartGlass</a>
+    <h1>Stored sessions</h1>
+    <form id="login" class="login" autocomplete="off">
+      <label for="token">Admin token</label>
+      <input id="token" type="password" required minlength="16" placeholder="ADMIN_TOKEN" />
+      <button type="submit">Open</button>
+    </form>
+    <p id="status" class="small" role="status"></p>
+    <div class="table-wrap">
+      <table id="table" hidden>
+        <thead>
+          <tr><th>Received</th><th>Session</th><th>IP / location</th><th>Device</th><th>Result</th><th>Files</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="./admin.js"></script>
+</body>
+</html>

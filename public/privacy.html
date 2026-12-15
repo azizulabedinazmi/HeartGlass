@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy · HeartGlass</title>
+  <link rel="icon" type="image/svg+xml" href="./heart.svg" />
+  <link rel="stylesheet" href="./pages.css" />
+</head>
+<body>
+  <main class="doc">
+    <a class="back" href="./">← Back to HeartGlass</a>
+    <h1>Privacy</h1>
+    <p class="lede">HeartGlass is an experimental camera-based pulse monitor. It is not a medical device. This page explains what it stores and how to remove it.</p>
+
+    <h2>Without “Save my sessions”</h2>
+    <p>Nothing is sent anywhere. The camera image is read inside your browser, reduced to average colour numbers, and discarded. Readings and CSV logs stay in page memory until you press Reset or close the page. Downloads go straight to your device.</p>
+
+    <h2>With “Save my sessions” turned on</h2>
+    <p>When a measurement ends, the following is sent to our storage (a private Neon Postgres database, connected through Vercel):</p>
+    <ul>
+      <li><b>Measurement data:</b> heart-rate readings, the session summary CSV and the frame-level diagnostics CSV (colour averages per frame, timing, signal-quality decisions). No images or video.</li>
+      <li><b>Network data:</b> your IP address and the approximate location Vercel derives from it (city, region, country, time zone, rough coordinates), and the time the session was received.</li>
+      <li><b>Device data:</b> browser user agent and client hints (which can include the phone model and OS version), screen size, CPU cores, memory class, languages, time zone, network type, and the camera's name, settings and capabilities.</li>
+      <li><b>Consent record:</b> the consent text you agreed to and when.</li>
+    </ul>
+    <p>It is used only to study how camera pulse measurement behaves across devices and conditions. It is not sold, not used for advertising, and not combined with other data sources.</p>
+
+    <h2>How long it is kept</h2>
+    <p>Each session is deleted automatically 90 days after it is received.</p>
+
+    <h2>Your choices</h2>
+    <ul>
+      <li>Saving is off by default and the app works fully without it.</li>
+      <li>You can turn it off at any time. Sessions already saved are not affected.</li>
+      <li><b>Delete a saved session:</b> open the Console panel, expand “Your saved sessions” and press Delete. This browser keeps a private delete key for each session you saved; if you have cleared your browser data since, contact the operator of this site and give the date and time of the session.</li>
+    </ul>
+
+    <h2>Health data</h2>
+    <p>Heart-rate readings linked to an IP address can count as health-related personal data in some places (for example under the EU GDPR). They are stored only with your explicit opt-in, and you can withdraw by deleting your sessions as described above.</p>
+
+    <p class="small">Consent version 2026-12-15.</p>
+  </main>
+</body>
+</html>
