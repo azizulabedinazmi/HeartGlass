@@ -44,14 +44,13 @@ function withFakeBrowser(fake, fn) {
   });
 }
 
-test('findCameras asks permission once, then lists every camera with flashlight and facing', async () => {
+test('findCameras asks permission once, then lists the rear cameras with flashlight and facing', async () => {
   const fake = fakeDevices();
   await withFakeBrowser(fake, async () => {
     const cams = await findCameras();
     assert.deepEqual(cams.map((c) => [c.deviceId, c.facing, c.torch]), [
       ['rear-main', 'environment', true],
       ['rear-wide', 'environment', false],
-      ['front', 'user', false],
     ]);
     assert.equal(fake.log.stopped, fake.log.opened.length, 'every probe stream is closed again');
     assert.ok(fake.log.constraints.every((v) => !('advanced' in (v === true ? {} : v))), 'the flashlight is never requested');
@@ -61,11 +60,11 @@ test('findCameras asks permission once, then lists every camera with flashlight 
 test('openCamera uses the chosen camera, or facing mode when automatic', async () => {
   const fake = fakeDevices();
   await withFakeBrowser(fake, async () => {
-    await openCamera('fingertip', 'rear-wide');
+    await openCamera('rear-wide');
     assert.deepEqual(fake.log.constraints.at(-1).deviceId, { exact: 'rear-wide' });
-    await openCamera('face');
-    assert.deepEqual(fake.log.constraints.at(-1).facingMode, { ideal: 'user' });
-    await assert.rejects(openCamera('fingertip', 'unplugged'), /no longer available/);
+    await openCamera();
+    assert.deepEqual(fake.log.constraints.at(-1).facingMode, { ideal: 'environment' });
+    await assert.rejects(openCamera('unplugged'), /no longer available/);
   });
 });
 

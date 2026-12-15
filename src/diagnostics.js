@@ -1,5 +1,5 @@
 // Session summary CSV and the frame-level diagnostics CSV.
-import { ANALYSIS_FS, MAX_FRAME_GAP_S, resample, fingertipPulse, facePulse } from './signal.js';
+import { ANALYSIS_FS, MAX_FRAME_GAP_S, resample, fingertipPulse } from './signal.js';
 
 export const MAX_DIAG_FRAMES = 36_000;
 
@@ -47,7 +47,7 @@ export function reconstructFiltered(frames, mode, { blockS = 10, overlapS = 2.5,
       const times = block.map((f) => f.media_time_s);
       const ev = (ch) => resample(times, block.map((f) => f[ch]), fs);
       const R = ev('r');
-      const filtered = mode === 'face' ? facePulse(R.values, ev('g').values, ev('b').values, fs) : fingertipPulse(R.values, fs);
+      const filtered = fingertipPulse(R.values, fs);
       const lo = start === t0 ? -Infinity : start + overlapS;
       const hi = start + blockS - overlapS;
       for (const f of block) {

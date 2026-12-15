@@ -2,7 +2,7 @@
   "name": "heartglass",
   "private": true,
   "version": "1.0.0",
-  "description": "HeartGlass: an experimental camera-based pulse monitor (fingertip PPG and face rPPG) with opt-in session storage on Vercel.",
+  "description": "HeartGlass: an experimental fingertip pulse monitor using the phone's rear camera and flashlight, with opt-in session storage on Vercel.",
   "type": "module",
   "engines": {
     "node": ">=22.12"

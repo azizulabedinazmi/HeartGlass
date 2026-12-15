@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useMonitor } from './useMonitor.js';
 import { drawWaveform, drawStrip } from './charts.js';
-import { FACE_BOXES, FINGER_BOX, describeCamera } from './camera.js';
+import { FINGER_BOX, describeCamera } from './camera.js';
 import { TORCH_LIMIT_MS } from './torchSafety.js';
 import { CONSENT_TEXT } from './upload.js';
 import './style.css';
@@ -143,27 +143,25 @@ function App() {
   const busy = ui.running || ui.starting;
   const scanning = m.cameraScan.state === 'scanning';
   const pv = m.preview;
-  // Mirror front-facing cameras (like a selfie view); in a run with Automatic, face mode means front.
-  const mirror = !m.demo && (pv.on ? pv.facing === 'user' : m.mode === 'face' && !m.cameraId);
   const lensTag = m.demo
     ? 'demo stream'
     : pv.on && !ui.running
       ? `${pv.label} · ${pv.torch ? 'has flashlight · off' : 'no flashlight'}`
-      : m.mode === 'face' ? 'front lens' : 'rear lens + flash';
+      : 'rear lens + flash';
   const chosenCam = m.cameras.find((c) => c.deviceId === m.cameraId);
-  const camWarn = Boolean(pv.error || m.cameraScan.state === 'error' || (m.mode === 'fingertip' && chosenCam && !chosenCam.torch));
+  const camWarn = Boolean(pv.error || m.cameraScan.state === 'error' || (chosenCam && !chosenCam.torch));
   const camHint = pv.error
     ? pv.error
     : m.cameraScan.state === 'error'
     ? m.cameraScan.error
     : pv.on && !ui.running
       ? `Showing ${pv.label}${pv.size ? ` (${pv.size})` : ''}. The flashlight stays off until you press Start.`
-    : m.mode === 'fingertip' && chosenCam && !chosenCam.torch
+    : chosenCam && !chosenCam.torch
       ? 'This camera has no flashlight. Hold your fingertip against a bright lamp, or pick a camera marked "flashlight".'
       : !m.cameras.length
-        ? 'Find cameras lists every camera and checks which has a flashlight. Nothing turns on.'
+        ? 'Find cameras lists the rear cameras and checks which has a flashlight. Nothing turns on.'
         : null;
-  const boxes = m.mode === 'face' ? FACE_BOXES : [FINGER_BOX];
+  const boxes = [FINGER_BOX];
   const ring = ui.phase === 'locked' ? 1 : ui.phase === 'collecting' ? ui.progress : 0;
   const shown = ui.display;
   const beatStyle = ui.bpm ? { '--beat': `${60 / ui.bpm}s` } : undefined;
@@ -201,7 +199,7 @@ function App() {
             </div>
             <div className="status">
               <strong>{ui.message}</strong>
-              <span>{ui.detail || (ui.phase === 'standby' ? 'Pick a mode and start, or turn on the demo signal.' : '')}</span>
+              <span>{ui.detail || (ui.phase === 'standby' ? 'Press Start with a fingertip on the rear lens, or turn on the demo signal.' : '')}</span>
             </div>
             <dl className="stats">
               <div><dt>Frame rate</dt><dd>{ui.fps ? ui.fps.toFixed(1) : '—'}<small>fps</small></dd></div>
@@ -220,7 +218,7 @@ function App() {
           <div className="lens-col reveal" style={{ '--d': 2 }}>
             <div className="lens" style={{ '--p': ring }}>
               <div className="lens-ring" aria-hidden="true" />
-              <div className={`lens-glass ${mirror ? 'mirror' : ''}`}>
+              <div className="lens-glass">
                 <video ref={m.videoRef} muted playsInline aria-label="Camera preview" />
                 {!ui.running && !pv.on && (
                   <div className="lens-off">
@@ -236,21 +234,12 @@ function App() {
               <span className="lens-tag">{lensTag}</span>
             </div>
 
-            <div className="seg" role="radiogroup" aria-label="Measurement mode">
-              {[['fingertip', 'Fingertip'], ['face', 'Face camera']].map(([v, label]) => (
-                <label key={v} className={m.mode === v ? 'on' : ''}>
-                  <input type="radio" name="mode" value={v} checked={m.mode === v} disabled={busy} onChange={() => { m.setMode(v); if (pv.on && !m.cameraId) m.openPreview('', v); }} />
-                  {label}
-                </label>
-              ))}
-            </div>
-
             {!m.demo && (
               <div className="cam-pick">
                 <label htmlFor="camera-select">Camera</label>
                 <div className="cam-row">
                   <select id="camera-select" value={m.cameraId} disabled={busy || scanning} onChange={(e) => { m.setCameraId(e.target.value); m.openPreview(e.target.value); }}>
-                    <option value="">Automatic ({m.mode === 'face' ? 'front' : 'rear'} camera)</option>
+                    <option value="">Automatic (rear camera)</option>
                     {m.cameras.map((c) => <option key={c.deviceId} value={c.deviceId}>{describeCamera(c)}</option>)}
                     {m.cameraId && !m.cameras.some((c) => c.deviceId === m.cameraId) && <option value={m.cameraId}>Camera chosen last time</option>}
                   </select>
@@ -278,9 +267,7 @@ function App() {
               {ui.torch === 'on' && <button type="button" className="ghost warm" onClick={m.tooWarm}>Too warm? Stop now</button>}
             </div>
             <p className="fine">
-              {m.mode === 'face'
-                ? 'Face a steady light, keep still, and line up forehead and cheeks with the three guides.'
-                : `Rest a fingertip lightly over the rear lens and flash. The flashlight switches off after ${TORCH_LIMIT_MS / 1000} s.`}
+              {`Rest a fingertip lightly over the rear lens and flash. The flashlight switches off after ${TORCH_LIMIT_MS / 1000} s.`}
             </p>
           </div>
         </section>
@@ -298,7 +285,7 @@ function App() {
           <div className="card reveal" style={{ '--d': 4 }}>
             <header className="sec-head">
               <h2>Raw RGB</h2>
-              <span>{m.mode === 'face' ? 'mean of three face regions' : 'central patch'} · 0–255 · auto-scaled</span>
+              <span>central patch · 0–255 · auto-scaled</span>
             </header>
             <RgbStrips live={m.live} running={ui.running} rgb={ui.rgb} />
           </div>

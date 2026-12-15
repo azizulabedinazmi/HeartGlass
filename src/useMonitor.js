@@ -18,6 +18,7 @@ const readConsent = () => { try { return localStorage.getItem(CONSENT_KEY) === C
 const VIEW_S = 8.5;
 const STALL_MS = 2000;
 const CAMERA_KEY = 'heartglass-camera';
+const mode = 'fingertip';
 
 
 const idle = {
@@ -72,8 +73,8 @@ function sessionPayload(r, reason) {
 
 export function useMonitor() {
   const videoRef = useRef(null);
-  const [mode, setMode] = useState('fingertip');
-  // '' = automatic (rear camera for Fingertip, front camera for Face).
+  // Fingertip contact PPG is the only measurement mode (rear camera + flashlight).
+  // '' = automatic (the browser's default rear camera).
   const [cameraId, setCameraIdState] = useState(() => localStorage.getItem(CAMERA_KEY) ?? '');
   const [cameras, setCameras] = useState([]);
   const [cameraScan, setCameraScan] = useState({ state: 'idle' }); // idle | scanning | done | error
@@ -156,17 +157,17 @@ export function useMonitor() {
     let demoStream = null;
     try {
       if (demo) {
-        demoStream = createDemoStream({ mode, getBpm: () => demoBpmRef.current });
+        demoStream = createDemoStream({ getBpm: () => demoBpmRef.current });
         cam = describeStream(demoStream.stream);
       } else {
         const p = previewRef.current;
         previewRef.current = null;
         previewSeq.current++;
         setPreview({ on: false, loading: false });
-        if (p && p.key === `${mode}|${cameraId}` && p.cam.track?.readyState === 'live') cam = p.cam;
+        if (p && p.key === cameraId && p.cam.track?.readyState === 'live') cam = p.cam;
         else {
           if (p) stopStream(p.cam.stream);
-          cam = await openCamera(mode, cameraId || null);
+          cam = await openCamera(cameraId || null);
         }
       }
       const video = videoRef.current;
@@ -222,7 +223,7 @@ export function useMonitor() {
     });
 
     let torch = 'n/a';
-    if (mode === 'fingertip' && !demo) {
+    if (!demo) {
       if (cam.torchSupported && (await setTorch(cam.track, true))) {
         r.torchOn = true;
         r.guard.start();
@@ -243,7 +244,7 @@ export function useMonitor() {
       patch({ exposure: describeExposure(res.settings) });
     }, 1500);
 
-    r.sampler = startSampling(videoRef.current, mode, ({ t, sources }) => {
+    r.sampler = startSampling(videoRef.current, ({ t, sources }) => {
       if (run.current !== r) return;
       if (r.t0 === null) r.t0 = t;
       const rel = t - r.t0;
@@ -263,7 +264,7 @@ export function useMonitor() {
 
       const L = live.current;
       if (q.ok) {
-        const v = r.filter.push(mode === 'face' ? -avg.g : avg.r);
+        const v = r.filter.push(avg.r);
         L.wave.push({ t: rel, v });
       } else {
         r.filter.reset();
@@ -276,7 +277,7 @@ export function useMonitor() {
       if (r.diagOn) {
         const fps = r.dts.length ? 1 / mean(r.dts) : null;
         diag.current.frame({
-          media_time_s: rel, source: mode === 'face' ? 'mean of 3 face regions' : 'center patch',
+          media_time_s: rel, source: 'center patch',
           status: q.ok ? 'ok' : q.reason, fps, frame_dt_s: dt > 0 ? dt : null,
           r: avg.r, g: avg.g, b: avg.b, dark_frac: avg.dark, bright_frac: avg.bright, sat_r_frac: avg.satR, sat_g_frac: avg.satG,
         });
@@ -292,7 +293,7 @@ export function useMonitor() {
 
       let phase = 'collecting';
       let message = `Collecting ${Math.floor(res.usableSeconds ?? 0)} / ${FIRST_WINDOW_S} s`;
-      let detail = res.reason ? `Restarted: ${res.reason}` : mode === 'face' ? 'Hold still and keep all three guides on skin' : 'Keep the fingertip still over lens and flash';
+      let detail = res.reason ? `Restarted: ${res.reason}` : 'Keep the fingertip still over lens and flash';
       if (accepted) { phase = 'locked'; message = 'Pulse detected'; detail = `Source: ${res.selected}`; }
       else if (res.state === 'rejected') { phase = 'withheld'; message = 'Reading withheld'; detail = res.reason; }
 
@@ -368,7 +369,7 @@ export function useMonitor() {
       elapsedS: 0,
       pulses: 0,
     }));
-  }, [demo, mode, cameraId, consent, patch, stop]);
+  }, [demo, cameraId, consent, patch, stop]);
 
   const reset = useCallback(async () => {
     await stop('Reset');
@@ -395,7 +396,7 @@ export function useMonitor() {
   }, []);
 
   // Show the chosen camera live so the user can see which lens it is. Never turns the flashlight on.
-  const openPreview = useCallback(async (id = cameraId, forMode = mode) => {
+  const openPreview = useCallback(async (id = cameraId) => {
     if (run.current) return;
     const seq = ++previewSeq.current;
     const old = previewRef.current;
@@ -404,13 +405,13 @@ export function useMonitor() {
     setPreview({ on: false, loading: true });
     let cam;
     try {
-      cam = await openCamera(forMode, id || null);
+      cam = await openCamera(id || null);
     } catch (err) {
       if (seq === previewSeq.current) setPreview({ on: false, loading: false, error: err.message });
       return;
     }
     if (seq !== previewSeq.current || run.current) { stopStream(cam.stream); return; }
-    previewRef.current = { cam, key: `${forMode}|${id || ''}` };
+    previewRef.current = { cam, key: id || '' };
     const video = videoRef.current;
     if (video) {
       video.srcObject = cam.stream;
@@ -424,7 +425,7 @@ export function useMonitor() {
       torch: cam.torchSupported,
       size: settings.width && settings.height ? `${settings.width}×${settings.height}` : null,
     });
-  }, [cameraId, mode]);
+  }, [cameraId]);
 
   const scanCameras = useCallback(async () => {
     if (run.current) return;
@@ -450,7 +451,7 @@ export function useMonitor() {
   }, []);
   const downloadDiagnostics = useCallback(() => {
     downloadText(`heart-rate-diagnostics-${stamp()}.csv`, diag.current.toCSV(mode));
-  }, [mode]);
+  }, []);
 
   // Hidden pages throttle or stop the camera; end the run instead of collecting bad timing.
   useEffect(() => {
@@ -476,7 +477,7 @@ export function useMonitor() {
 
   return {
     videoRef, live, ui,
-    mode, setMode, cameraId, setCameraId, cameras, cameraScan, scanCameras, preview, openPreview, closePreview, demo, setDemo, demoBpm, setDemoBpm, consent, setConsent, saved, forgetSaved,
+    mode, cameraId, setCameraId, cameras, cameraScan, scanCameras, preview, openPreview, closePreview, demo, setDemo, demoBpm, setDemoBpm, consent, setConsent, saved, forgetSaved,
     start, stop: () => stop('Stopped by user'), reset, tooWarm, shakeDemo, downloadSummary, downloadDiagnostics,
   };
 }

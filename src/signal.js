@@ -1,4 +1,4 @@
-// Signal processing for optical pulse (PPG / rPPG) estimation.
+// Signal processing for fingertip optical pulse (PPG) estimation.
 // Pure functions plus a small stateful estimator, so everything here runs in Node tests.
 
 export const MIN_BPM = 42;
@@ -7,7 +7,6 @@ export const ANALYSIS_FS = 30;
 export const FIRST_WINDOW_S = 15;
 export const ROLLING_WINDOW_S = 20;
 export const MAX_FRAME_GAP_S = 0.25;
-export const FACE_REGIONS = ['forehead', 'left cheek', 'right cheek'];
 export const FINGER_CHANNELS = ['red', 'green'];
 
 const MIN_HZ = MIN_BPM / 60;
@@ -188,33 +187,6 @@ export function createLiveFilter(fs = ANALYSIS_FS) {
   };
 }
 
-// ---------- face: Plane-Orthogonal-to-Skin (Wang et al., 2017) ----------
-
-export function posSignal(r, g, b, fs = ANALYSIS_FS) {
-  const n = r.length;
-  const l = Math.max(2, Math.round(1.6 * fs));
-  const h = new Array(n).fill(0);
-  if (n < l) return h;
-  for (let t = 0; t + l <= n; t++) {
-    let mr = 0, mg = 0, mb = 0;
-    for (let k = t; k < t + l; k++) { mr += r[k]; mg += g[k]; mb += b[k]; }
-    mr /= l; mg /= l; mb /= l;
-    const s1 = new Array(l);
-    const s2 = new Array(l);
-    for (let k = 0; k < l; k++) {
-      const R = r[t + k] / mr, G = g[t + k] / mg, B = b[t + k] / mb;
-      s1[k] = G - B;
-      s2[k] = G + B - 2 * R;
-    }
-    const sd2 = std(s2);
-    const alpha = sd2 > 1e-12 ? std(s1) / sd2 : 0;
-    const seg = s1.map((v, k) => v + alpha * s2[k]);
-    const m = mean(seg);
-    for (let k = 0; k < l; k++) h[t + k] += seg[k] - m;
-  }
-  return h;
-}
-
 // ---------- estimates ----------
 
 export function spectrum(x, fs = ANALYSIS_FS, fMin = 0.6, fMax = 4.0, step = 0.005) {
@@ -338,12 +310,8 @@ export function fingertipPulse(values, fs = ANALYSIS_FS) {
   return bandpass(rel, fs);
 }
 
-export function facePulse(r, g, b, fs = ANALYSIS_FS) {
-  return bandpass(posSignal(r, g, b, fs), fs);
-}
-
 // Analyze a window of frames: [{ t, sources: [{ r, g, b }] }].
-export function analyzeWindow(frames, mode, fs = ANALYSIS_FS) {
+export function analyzeWindow(frames, mode = 'fingertip', fs = ANALYSIS_FS) {
   const times = frames.map((f) => f.t);
   const timing = checkTiming(times);
   const base = { accepted: false, bpm: null, timing, sources: [], selected: null, peaks: [], filtered: null };
@@ -352,36 +320,6 @@ export function analyzeWindow(frames, mode, fs = ANALYSIS_FS) {
   const pick = (src, ch) => frames.map((f) => f.sources[src][ch]);
   const grid = resample(times, pick(0, 'r'), fs).times;
   const even = (src, ch) => resample(times, pick(src, ch), fs).values;
-
-  if (mode === 'face') {
-    const results = FACE_REGIONS.map((name, i) => {
-      const filtered = facePulse(even(i, 'r'), even(i, 'g'), even(i, 'b'), fs);
-      return { ...analyzeSource(name, filtered, fs, { minSnrDb: -1 }), filtered };
-    });
-    const ok = results.filter((s) => s.accepted);
-    let cluster = [];
-    for (const s of ok) {
-      const c = ok.filter((o) => Math.abs(o.bpm - s.bpm) <= 6);
-      if (c.length > cluster.length) cluster = c;
-    }
-    const sources = results.map(({ filtered, ...rest }) => rest);
-    if (cluster.length < 2) {
-      const reason = ok.length >= 2 ? 'face regions disagree' : `face regions unusable: ${results.map((s) => `${s.name} ${s.reason ?? 'ok'}`).join('; ')}`;
-      return { ...base, sources, reason };
-    }
-    const values = grid.map((_, k) => cluster.reduce((acc, s) => acc + s.filtered[k], 0) / cluster.length);
-    const best = cluster.reduce((a, b) => (b.snrDb > a.snrDb ? b : a));
-    return {
-      ...base,
-      accepted: true,
-      reason: null,
-      bpm: mean(cluster.map((s) => s.bpm)),
-      selected: cluster.map((s) => s.name).join(' + '),
-      sources,
-      peaks: best.peaks.map((p) => grid[p.index]),
-      filtered: { times: grid, values },
-    };
-  }
 
   const satKey = { red: 'satR', green: 'satG' };
   const results = FINGER_CHANNELS.map((name) => {
@@ -412,30 +350,22 @@ export function analyzeWindow(frames, mode, fs = ANALYSIS_FS) {
 
 // Largest frame-to-frame brightness change accepted. A fingertip pulse changes brightness by a
 // few percent over a whole beat, so a bigger jump between two frames means motion or exposure.
-const JUMP_LIMIT = { fingertip: 0.12, face: 0.08 };
+const JUMP_LIMIT = 0.12;
 
-export function classifyFrame(frame, prev, mode) {
+export function classifyFrame(frame, prev) {
   for (const s of frame.sources) {
     if (s.dark + s.bright > 0.4) return { ok: false, reason: 'clipping (too dark or too bright)' };
-    if (mode === 'face' && Math.max(s.satR ?? 0, s.satG ?? 0, s.satB ?? 0) > SATURATED) return { ok: false, reason: 'clipping (overexposed skin)' };
   }
-  if (mode === 'fingertip') {
-    const s = frame.sources[0];
-    if (s.r < 30) return { ok: false, reason: 'low light' };
-    // Red must dominate. When red is clipped its true level is higher than measured, so a
-    // smaller margin is enough.
-    const margin = (s.satR ?? 0) > SATURATED ? 1.15 : 1.3;
-    if (s.r < margin * s.g || s.r < margin * s.b) return { ok: false, reason: 'no fingertip contact' };
-    if ((s.satG ?? 0) > SATURATED) return { ok: false, reason: 'clipping (too bright: press lighter or move off the flash)' };
-  } else if (frame.sources.some((s) => luminance(s) < 25)) {
-    return { ok: false, reason: 'low light' };
-  }
+  const s = frame.sources[0];
+  if (s.r < 30) return { ok: false, reason: 'low light' };
+  // Red must dominate. When red is clipped its true level is higher than measured, so a
+  // smaller margin is enough.
+  const margin = (s.satR ?? 0) > SATURATED ? 1.15 : 1.3;
+  if (s.r < margin * s.g || s.r < margin * s.b) return { ok: false, reason: 'no fingertip contact' };
+  if ((s.satG ?? 0) > SATURATED) return { ok: false, reason: 'clipping (too bright: press lighter or move off the flash)' };
   if (prev) {
-    const ratios = frame.sources.map((s, i) => luminance(s) / Math.max(1, luminance(prev.sources[i])) - 1);
-    if (ratios.some((v) => Math.abs(v) > JUMP_LIMIT[mode])) {
-      const uniform = ratios.every((v) => Math.sign(v) === Math.sign(ratios[0]) && Math.abs(v - ratios[0]) < 0.03);
-      return { ok: false, reason: mode === 'face' && !uniform ? 'motion' : 'sudden brightness change (motion or exposure)' };
-    }
+    const jump = luminance(s) / Math.max(1, luminance(prev.sources[0])) - 1;
+    if (Math.abs(jump) > JUMP_LIMIT) return { ok: false, reason: 'sudden brightness change (motion or exposure)' };
   }
   return { ok: true, reason: null };
 }
@@ -464,7 +394,7 @@ export function createEstimator({ mode = 'fingertip', fs = ANALYSIS_FS, firstWin
     get lastIssue() { return lastIssue; },
     push(frame) {
       if (prev && frame.t - prev.t > MAX_FRAME_GAP_S) restart(`missing frames (gap ${(frame.t - prev.t).toFixed(2)} s)`);
-      const q = classifyFrame(frame, prev, mode);
+      const q = classifyFrame(frame, prev);
       prev = frame;
       if (!q.ok) {
         restart(q.reason);

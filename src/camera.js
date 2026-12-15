@@ -3,11 +3,6 @@ import { summarizePixels } from './signal.js';
 
 export const SAMPLE_SIZE = 48;
 export const FINGER_BOX = { name: 'center', x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
-export const FACE_BOXES = [
-  { name: 'forehead', x: 0.4, y: 0.16, w: 0.2, h: 0.1 },
-  { name: 'left cheek', x: 0.27, y: 0.47, w: 0.13, h: 0.12 },
-  { name: 'right cheek', x: 0.6, y: 0.47, w: 0.13, h: 0.12 },
-];
 
 export class CameraError extends Error {}
 
@@ -17,14 +12,14 @@ function checkCameraSupport() {
 }
 
 // Open the camera for a measurement. With `deviceId` that exact camera is used; otherwise the
-// browser picks the rear camera for Fingertip and the front camera for Face.
-export async function openCamera(mode, deviceId = null) {
+// browser picks a rear camera.
+export async function openCamera(deviceId = null) {
   checkCameraSupport();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
-        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: mode === 'face' ? 'user' : 'environment' } }),
+        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
         width: { ideal: 640 },
         height: { ideal: 480 },
         frameRate: { ideal: 30, max: 30 },
@@ -43,7 +38,7 @@ export async function openCamera(mode, deviceId = null) {
   }
 }
 
-// List the cameras with what each can do, before any measurement starts. Browsers hide camera
+// List the rear cameras with what each can do, before any measurement starts. Browsers hide camera
 // names until camera permission is granted, so this asks for it once, then opens each camera
 // briefly (flashlight never turned on) to read its capabilities.
 export async function findCameras() {
@@ -67,7 +62,8 @@ export async function findCameras() {
   for (const [i, d] of devices.entries()) {
     cameras.push({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}`, ...(await probeCamera(d.deviceId)) });
   }
-  return cameras;
+  // Fingertip measurement needs a rear camera: leave front (selfie) cameras out.
+  return cameras.filter((c) => c.facing !== 'user');
 }
 
 // Open one camera at low resolution just long enough to read whether it has a flashlight
@@ -156,11 +152,11 @@ export async function requestSingleShot(track) {
 
 // Sample every presented video frame. Uses the media timestamp from
 // requestVideoFrameCallback when it advances, otherwise the performance clock.
-export function startSampling(video, mode, onSample) {
+export function startSampling(video, onSample) {
   const size = SAMPLE_SIZE;
-  const regions = mode === 'face' ? FACE_BOXES : [FINGER_BOX];
+  const regions = [FINGER_BOX];
   const canvas = document.createElement('canvas');
-  canvas.width = size * regions.length;
+  canvas.width = size;
   canvas.height = size;
   const context = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -193,16 +189,10 @@ export function startSampling(video, mode, onSample) {
     if (!(t > lastT)) return;
     lastT = t;
 
-    let sources;
-    if (mode === 'fingertip') {
-      const contact = regions[0];
-      drawRegion(contact, 0);
-      const data = summarizePixels(context.getImageData(0, 0, size, size).data, size);
-      sources = [data];
-    } else {
-      regions.forEach(drawRegion);
-      sources = regions.map((_, i) => summarizePixels(context.getImageData(i * size, 0, size, size).data, size));
-    }
+    const contact = regions[0];
+    drawRegion(contact, 0);
+    const data = summarizePixels(context.getImageData(0, 0, size, size).data, size);
+    const sources = [data];
     onSample({ t, sources, clock });
   };
 

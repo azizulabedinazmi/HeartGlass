@@ -79,13 +79,6 @@ test('fingertip mode recovers 76 BPM', () => {
   near(r.bpm, 76, 2);
 });
 
-test('face camera mode recovers 81 BPM with all three regions agreeing', () => {
-  const r = analyzeWindow(generateFrames({ mode: 'face', bpm: 81, seconds: 20, seed: 3 }), 'face');
-  assert.equal(r.accepted, true, r.reason);
-  near(r.bpm, 81, 2);
-  assert.equal(r.selected.split(' + ').length, 3);
-});
-
 test('rates near both ends of the 42-210 BPM range are recovered', () => {
   for (const bpm of [48, 180]) {
     const r = analyzeWindow(generateFrames({ bpm, seconds: 20, seed: bpm }), 'fingertip');
@@ -154,18 +147,6 @@ test('fingertip mode reports missing contact when red does not dominate', () => 
   const est = createEstimator({ mode: 'fingertip' });
   frames.forEach((f) => est.push(f));
   assert.match(est.lastIssue, /contact/);
-});
-
-test('POS suppresses brightness changes shared across color channels', () => {
-  const r = analyzeWindow(generateFrames({ mode: 'face', bpm: 81, illumination: 0.03, seconds: 20, seed: 4 }), 'face');
-  assert.equal(r.accepted, true, r.reason);
-  near(r.bpm, 81, 2);
-});
-
-test('face regions that disagree withhold the reading', () => {
-  const r = analyzeWindow(generateFrames({ mode: 'face', regionBpms: [60, 90, 130], seconds: 20, seed: 8 }), 'face');
-  assert.equal(r.accepted, false);
-  assert.match(r.reason, /disagree/);
 });
 
 test('first estimate needs 15 s of usable signal, then the window rolls at 20 s', () => {
