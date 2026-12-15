@@ -142,10 +142,22 @@ function App() {
 
   const busy = ui.running || ui.starting;
   const scanning = m.cameraScan.state === 'scanning';
+  const pv = m.preview;
+  // Mirror front-facing cameras (like a selfie view); in a run with Automatic, face mode means front.
+  const mirror = !m.demo && (pv.on ? pv.facing === 'user' : m.mode === 'face' && !m.cameraId);
+  const lensTag = m.demo
+    ? 'demo stream'
+    : pv.on && !ui.running
+      ? `${pv.label} · ${pv.torch ? 'has flashlight · off' : 'no flashlight'}`
+      : m.mode === 'face' ? 'front lens' : 'rear lens + flash';
   const chosenCam = m.cameras.find((c) => c.deviceId === m.cameraId);
-  const camWarn = Boolean(m.cameraScan.state === 'error' || (m.mode === 'fingertip' && chosenCam && !chosenCam.torch));
-  const camHint = m.cameraScan.state === 'error'
+  const camWarn = Boolean(pv.error || m.cameraScan.state === 'error' || (m.mode === 'fingertip' && chosenCam && !chosenCam.torch));
+  const camHint = pv.error
+    ? pv.error
+    : m.cameraScan.state === 'error'
     ? m.cameraScan.error
+    : pv.on && !ui.running
+      ? `Showing ${pv.label}${pv.size ? ` (${pv.size})` : ''}. The flashlight stays off until you press Start.`
     : m.mode === 'fingertip' && chosenCam && !chosenCam.torch
       ? 'This camera has no flashlight. Hold your fingertip against a bright lamp, or pick a camera marked "flashlight".'
       : !m.cameras.length
@@ -208,25 +220,26 @@ function App() {
           <div className="lens-col reveal" style={{ '--d': 2 }}>
             <div className="lens" style={{ '--p': ring }}>
               <div className="lens-ring" aria-hidden="true" />
-              <div className={`lens-glass ${m.mode === 'face' && !m.demo ? 'mirror' : ''}`}>
+              <div className={`lens-glass ${mirror ? 'mirror' : ''}`}>
                 <video ref={m.videoRef} muted playsInline aria-label="Camera preview" />
-                {!ui.running && (
+                {!ui.running && !pv.on && (
                   <div className="lens-off">
-                    <span>{ui.starting ? 'starting…' : 'camera off'}</span>
+                    <span>{ui.starting ? 'starting…' : pv.loading ? 'opening camera…' : 'camera off'}</span>
                   </div>
                 )}
+                {pv.on && !ui.running && <span className="live-badge"><i />live preview</span>}
                 {boxes.map((b) => (
                   <span key={b.name} className="guide" title={b.name}
                     style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }} />
                 ))}
               </div>
-              <span className="lens-tag">{m.demo ? 'demo stream' : m.mode === 'face' ? 'front lens' : 'rear lens + flash'}</span>
+              <span className="lens-tag">{lensTag}</span>
             </div>
 
             <div className="seg" role="radiogroup" aria-label="Measurement mode">
               {[['fingertip', 'Fingertip'], ['face', 'Face camera']].map(([v, label]) => (
                 <label key={v} className={m.mode === v ? 'on' : ''}>
-                  <input type="radio" name="mode" value={v} checked={m.mode === v} disabled={busy} onChange={() => m.setMode(v)} />
+                  <input type="radio" name="mode" value={v} checked={m.mode === v} disabled={busy} onChange={() => { m.setMode(v); if (pv.on && !m.cameraId) m.openPreview('', v); }} />
                   {label}
                 </label>
               ))}
@@ -236,11 +249,14 @@ function App() {
               <div className="cam-pick">
                 <label htmlFor="camera-select">Camera</label>
                 <div className="cam-row">
-                  <select id="camera-select" value={m.cameraId} disabled={busy || scanning} onChange={(e) => m.setCameraId(e.target.value)}>
+                  <select id="camera-select" value={m.cameraId} disabled={busy || scanning} onChange={(e) => { m.setCameraId(e.target.value); m.openPreview(e.target.value); }}>
                     <option value="">Automatic ({m.mode === 'face' ? 'front' : 'rear'} camera)</option>
                     {m.cameras.map((c) => <option key={c.deviceId} value={c.deviceId}>{describeCamera(c)}</option>)}
                     {m.cameraId && !m.cameras.some((c) => c.deviceId === m.cameraId) && <option value={m.cameraId}>Camera chosen last time</option>}
                   </select>
+                  <button type="button" className={`ghost small ${pv.on ? 'on' : ''}`} onClick={() => (pv.on ? m.closePreview() : m.openPreview())} disabled={busy || scanning || pv.loading} aria-pressed={pv.on}>
+                    {pv.loading ? 'Opening…' : pv.on ? 'Close preview' : 'Preview'}
+                  </button>
                   <button type="button" className="ghost small" onClick={m.scanCameras} disabled={busy || scanning}>
                     {scanning ? 'Checking…' : m.cameras.length ? 'Check again' : 'Find cameras'}
                   </button>

@@ -77,6 +77,10 @@ export function useMonitor() {
   const [cameraId, setCameraIdState] = useState(() => localStorage.getItem(CAMERA_KEY) ?? '');
   const [cameras, setCameras] = useState([]);
   const [cameraScan, setCameraScan] = useState({ state: 'idle' }); // idle | scanning | done | error
+  // Live preview while choosing a camera: no flashlight, no measurement.
+  const [preview, setPreview] = useState({ on: false, loading: false });
+  const previewRef = useRef(null); // { cam, key }
+  const previewSeq = useRef(0);
   const setCameraId = useCallback((id) => {
     setCameraIdState(id);
     if (id) localStorage.setItem(CAMERA_KEY, id); else localStorage.removeItem(CAMERA_KEY);
@@ -155,7 +159,15 @@ export function useMonitor() {
         demoStream = createDemoStream({ mode, getBpm: () => demoBpmRef.current });
         cam = describeStream(demoStream.stream);
       } else {
-        cam = await openCamera(mode, cameraId || null);
+        const p = previewRef.current;
+        previewRef.current = null;
+        previewSeq.current++;
+        setPreview({ on: false, loading: false });
+        if (p && p.key === `${mode}|${cameraId}` && p.cam.track?.readyState === 'live') cam = p.cam;
+        else {
+          if (p) stopStream(p.cam.stream);
+          cam = await openCamera(mode, cameraId || null);
+        }
       }
       const video = videoRef.current;
       video.srcObject = cam.stream;
@@ -371,18 +383,64 @@ export function useMonitor() {
     setSaved(savedSessions());
   }, []);
 
+  const closePreview = useCallback(() => {
+    previewSeq.current++;
+    const p = previewRef.current;
+    previewRef.current = null;
+    if (p) {
+      stopStream(p.cam.stream);
+      if (!run.current && videoRef.current?.srcObject === p.cam.stream) videoRef.current.srcObject = null;
+    }
+    setPreview({ on: false, loading: false });
+  }, []);
+
+  // Show the chosen camera live so the user can see which lens it is. Never turns the flashlight on.
+  const openPreview = useCallback(async (id = cameraId, forMode = mode) => {
+    if (run.current) return;
+    const seq = ++previewSeq.current;
+    const old = previewRef.current;
+    previewRef.current = null;
+    if (old) stopStream(old.cam.stream);
+    setPreview({ on: false, loading: true });
+    let cam;
+    try {
+      cam = await openCamera(forMode, id || null);
+    } catch (err) {
+      if (seq === previewSeq.current) setPreview({ on: false, loading: false, error: err.message });
+      return;
+    }
+    if (seq !== previewSeq.current || run.current) { stopStream(cam.stream); return; }
+    previewRef.current = { cam, key: `${forMode}|${id || ''}` };
+    const video = videoRef.current;
+    if (video) {
+      video.srcObject = cam.stream;
+      video.play().catch(() => {});
+    }
+    const settings = cam.track?.getSettings?.() ?? {};
+    setPreview({
+      on: true, loading: false,
+      label: cam.track?.label || 'Camera',
+      facing: settings.facingMode ?? null,
+      torch: cam.torchSupported,
+      size: settings.width && settings.height ? `${settings.width}×${settings.height}` : null,
+    });
+  }, [cameraId, mode]);
+
   const scanCameras = useCallback(async () => {
     if (run.current) return;
+    const wasPreviewing = Boolean(previewRef.current);
+    closePreview();
     setCameraScan({ state: 'scanning' });
     try {
       const list = await findCameras();
+      if (wasPreviewing) openPreview();
       setCameras(list);
       setCameraScan({ state: 'done' });
       if (cameraId && !list.some((c) => c.deviceId === cameraId)) setCameraId('');
     } catch (err) {
       setCameraScan({ state: 'error', error: err.message });
     }
-  }, [cameraId, setCameraId]);
+  }, [cameraId, setCameraId, closePreview, openPreview]);
 
   const tooWarm = useCallback(() => run.current?.guard.tooWarm(), []);
   const shakeDemo = useCallback(() => run.current?.demo?.shake(), []);
@@ -396,10 +454,18 @@ export function useMonitor() {
 
   // Hidden pages throttle or stop the camera; end the run instead of collecting bad timing.
   useEffect(() => {
-    const onHide = () => { if (document.hidden && run.current) stop('Page hidden, capture stopped'); };
+    const onHide = () => {
+      if (!document.hidden) return;
+      if (run.current) stop('Page hidden, capture stopped');
+      else closePreview();
+    };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
-  }, [stop]);
+  }, [stop, closePreview]);
+
+  // Demo mode has no camera; also release a preview when the page unmounts.
+  useEffect(() => { if (demo) closePreview(); }, [demo, closePreview]);
+  useEffect(() => () => closePreview(), [closePreview]);
 
   // Closing the tab: stop the camera and send a small record of the session if consented.
   useEffect(() => {
@@ -410,7 +476,7 @@ export function useMonitor() {
 
   return {
     videoRef, live, ui,
-    mode, setMode, cameraId, setCameraId, cameras, cameraScan, scanCameras, demo, setDemo, demoBpm, setDemoBpm, consent, setConsent, saved, forgetSaved,
+    mode, setMode, cameraId, setCameraId, cameras, cameraScan, scanCameras, preview, openPreview, closePreview, demo, setDemo, demoBpm, setDemoBpm, consent, setConsent, saved, forgetSaved,
     start, stop: () => stop('Stopped by user'), reset, tooWarm, shakeDemo, downloadSummary, downloadDiagnostics,
   };
 }

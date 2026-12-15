@@ -220,6 +220,17 @@ button, input { font: inherit; color: inherit; }
 .cam-row select option { background: var(--ink); color: var(--bone); }
 .cam-row select:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .ghost.small { padding: 8px 12px; font-size: 12px; white-space: nowrap; }
+.cam-row { flex-wrap: wrap; }
+.cam-row select { flex-basis: 100%; }
+.cam-row .ghost.small { flex: 1; }
+.ghost.small.on { border-color: var(--signal); color: var(--bone); background: rgba(255, 59, 92, 0.12); }
+.live-badge {
+  position: absolute; top: 14%; left: 50%; transform: translateX(-50%); z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; white-space: nowrap;
+  background: rgba(12, 7, 8, 0.72); border: 1px solid rgba(255, 59, 92, 0.5);
+  font: 9.5px/1 var(--mono); letter-spacing: 1.6px; text-transform: uppercase; color: var(--bone);
+}
+.live-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 8px var(--signal); animation: blink 1.2s infinite; }
 .cam-hint { margin: 0; font: 11px/1.45 var(--mono); color: var(--muted); }
 .cam-hint.warn { color: var(--amber); }
 
